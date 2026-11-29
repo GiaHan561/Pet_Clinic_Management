@@ -1,4 +1,5 @@
-﻿# PetClinic — Quản lý phòng khám thú y
+﻿link demo: https://www.youtube.com/watch?v=wccmn6HeVns
+# PetClinic — Quản lý phòng khám thú y
 
 Ứng dụng desktop hỗ trợ quản lý khách hàng, thú cưng và hoạt động khám chữa bệnh tại phòng khám thú y, được xây dựng bằng **Java Swing** và **SQL Server**.
 
