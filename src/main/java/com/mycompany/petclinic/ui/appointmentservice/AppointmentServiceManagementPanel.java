@@ -48,7 +48,8 @@ import javax.swing.table.JTableHeader;
  * Cách hiển thị:
  *  - Mỗi lần bấm vào màn hình này: hiện TẤT CẢ dịch vụ của mọi lịch hẹn.
  *  - Nhập mã lịch hẹn rồi bấm "Tải dịch vụ": chỉ hiện dịch vụ của lịch hẹn đó.
- *  - Để trống mã lịch hẹn rồi bấm "Tải dịch vụ" / "Xóa form": hiện lại tất cả.
+ *  - Để trống mã lịch hẹn rồi bấm "Tải dịch vụ": hiện lại tất cả.
+ *  - Ô "Tìm kiếm theo mã lịch hẹn": lọc các dịch vụ có mã lịch hẹn đúng bằng số đã nhập.
  */
 public class AppointmentServiceManagementPanel extends JPanel {
 
@@ -73,14 +74,18 @@ public class AppointmentServiceManagementPanel extends JPanel {
     private JPanel pnlFields;
     private JPanel pnlActions;
     private JPanel pnlBottom;
+    private JPanel pnlSearch;
     private JScrollPane scrollTable;
     private JLabel lblTitle;
 
     private JLabel lblAppointmentID, lblServiceID, lblQuantity, lblUnitPrice;
     private JTextField txtAppointmentID, txtServiceID, txtQuantity, txtUnitPrice;
     private JLabel lblTotal;
+    private JLabel lblSearch;
+    private JTextField txtSearch;
+    private JButton btnSearch;
 
-    private JButton btnLoad, btnAdd, btnUpdate, btnDelete, btnClear;
+    private JButton btnLoad, btnAdd, btnUpdate, btnDelete;
 
     private JTable table;
     private DefaultTableModel tableModel;
@@ -139,15 +144,28 @@ public class AppointmentServiceManagementPanel extends JPanel {
         btnAdd = new JButton("Thêm");
         btnUpdate = new JButton("Cập nhật");
         btnDelete = new JButton("Xóa");
-        btnClear = new JButton("Xóa form");
 
         pnlActions.add(btnLoad);
         pnlActions.add(btnAdd);
         pnlActions.add(btnUpdate);
         pnlActions.add(btnDelete);
-        pnlActions.add(btnClear);
 
-        pnlTop.add(pnlActions, BorderLayout.SOUTH);
+        // Tìm kiếm theo mã lịch hẹn: nhãn + khung nhập + nút
+        lblSearch = new JLabel("Tìm kiếm theo mã lịch hẹn:");
+        txtSearch = new JTextField(10);
+        btnSearch = new JButton("Tìm kiếm");
+
+        pnlSearch = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        pnlSearch.add(lblSearch);
+        pnlSearch.add(txtSearch);
+        pnlSearch.add(btnSearch);
+
+        JPanel pnlBar = new JPanel(new BorderLayout());
+        pnlBar.setOpaque(false);
+        pnlBar.add(pnlActions, BorderLayout.WEST);
+        pnlBar.add(pnlSearch, BorderLayout.EAST);
+
+        pnlTop.add(pnlBar, BorderLayout.SOUTH);
 
         add(pnlTop, BorderLayout.NORTH);
 
@@ -206,7 +224,8 @@ public class AppointmentServiceManagementPanel extends JPanel {
         btnAdd.addActionListener(e -> addService());
         btnUpdate.addActionListener(e -> updateService());
         btnDelete.addActionListener(e -> deleteService());
-        btnClear.addActionListener(e -> clearForm());
+        btnSearch.addActionListener(e -> searchByAppointment());
+        txtSearch.addActionListener(e -> searchByAppointment());
 
         // Mỗi lần màn hình này được hiển thị -> tải lại tất cả dịch vụ
         addHierarchyListener(e -> {
@@ -253,7 +272,10 @@ public class AppointmentServiceManagementPanel extends JPanel {
         setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
         pnlTop.setOpaque(false);
         pnlActions.setOpaque(false);
+        pnlSearch.setOpaque(false);
         pnlBottom.setOpaque(false);
+        lblSearch.setFont(new Font(FONT, Font.BOLD, 13));
+        lblSearch.setForeground(LABEL);
 
         // Tiêu đề
         lblTitle.setFont(new Font(FONT, Font.BOLD, 26));
@@ -285,7 +307,8 @@ public class AppointmentServiceManagementPanel extends JPanel {
         styleButton(btnAdd, new Color(39, 163, 98));
         styleButton(btnUpdate, new Color(238, 142, 36));
         styleButton(btnDelete, new Color(210, 70, 70));
-        styleButton(btnClear, new Color(110, 120, 140));
+        styleField(txtSearch);
+        styleButton(btnSearch, PRIMARY);
 
         // Tổng tiền
         lblTotal.setFont(new Font(FONT, Font.BOLD, 16));
@@ -443,21 +466,65 @@ public class AppointmentServiceManagementPanel extends JPanel {
                 updateTotal(appointmentID);
             }
 
-            tableModel.setRowCount(0);
-
-            for (AppointmentService item : list) {
-                tableModel.addRow(new Object[]{
-                    item.getAppointmentID(),
-                    item.getServiceID(),
-                    item.getServiceName(),
-                    item.getQuantity(),
-                    item.getUnitPrice(),
-                    item.getTotalPrice()
-                });
-            }
+            fillTable(list);
 
         } catch (NumberFormatException e) {
             showError("Vui lòng nhập mã lịch hẹn hợp lệ!");
+        }
+    }
+
+    // Đổ danh sách dịch vụ lên bảng
+    private void fillTable(List<AppointmentService> list) {
+        tableModel.setRowCount(0);
+
+        for (AppointmentService item : list) {
+            tableModel.addRow(new Object[]{
+                item.getAppointmentID(),
+                item.getServiceID(),
+                item.getServiceName(),
+                item.getQuantity(),
+                item.getUnitPrice(),
+                item.getTotalPrice()
+            });
+        }
+    }
+
+    // Tìm theo mã lịch hẹn: lọc các dịch vụ có mã lịch hẹn đúng bằng số đã nhập
+    private void searchByAppointment() {
+        String keyword = txtSearch.getText().trim();
+
+        // Để trống -> hiện lại tất cả
+        if (keyword.isEmpty()) {
+            clearForm();
+            return;
+        }
+
+        // Chỉ cho nhập chữ số
+        if (!keyword.matches("\\d+")) {
+            showError("Mã lịch hẹn chỉ gồm chữ số!");
+            return;
+        }
+
+        // Khớp chính xác: nhập 3 chỉ ra mã 3 (bỏ số 0 đứng đầu nếu có)
+        String exactKeyword = keyword.replaceFirst("^0+(?!$)", "");
+
+        List<AppointmentService> found = new java.util.ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+
+        for (AppointmentService item : dao.findAll()) {
+            if (String.valueOf(item.getAppointmentID()).equals(exactKeyword)) {
+                found.add(item);
+                total = total.add(item.getTotalPrice());
+            }
+        }
+
+        fillTable(found);
+        resetFields();
+        lblTotal.setText("Tổng tiền dịch vụ tìm thấy: "
+                + MONEY.format(total) + " VNĐ");
+
+        if (found.isEmpty()) {
+            message("Không tìm thấy lịch hẹn nào có mã \"" + keyword + "\"!");
         }
     }
 
@@ -593,7 +660,8 @@ public class AppointmentServiceManagementPanel extends JPanel {
         }
     }
 
-    private void clearForm() {
+    /** Xóa trắng các ô nhập (giữ nguyên bảng và ô tìm kiếm). */
+    private void resetFields() {
         txtAppointmentID.setText("");
         txtServiceID.setText("");
         txtQuantity.setText("");
@@ -601,6 +669,12 @@ public class AppointmentServiceManagementPanel extends JPanel {
 
         table.clearSelection();
         setSelectedMode(false);
+    }
+
+    /** Xóa trắng form + ô tìm kiếm và hiện lại tất cả dịch vụ. */
+    private void clearForm() {
+        txtSearch.setText("");
+        resetFields();
 
         loadServices();   // ô mã lịch hẹn đang trống -> hiện tất cả
 
