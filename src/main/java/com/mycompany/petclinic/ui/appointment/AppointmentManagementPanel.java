@@ -33,6 +33,7 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.JTableHeader;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 
 /**
  * Giao diện quản lý lịch hẹn.
@@ -69,7 +70,7 @@ public class AppointmentManagementPanel extends JPanel {
     private JTextField txtID, txtStatus, txtCustomerID, txtPetID, txtDoctorID,
             txtDate, txtTime, txtReason, txtNote;
 
-    private JButton btnAdd, btnUpdate, btnCancel, btnClear;
+    private JButton btnAdd, btnUpdate, btnCancel;
     private JLabel lblSearch;
     private JPanel pnlSearch;
     private JTextField txtSearch;
@@ -92,53 +93,65 @@ public class AppointmentManagementPanel extends JPanel {
     // Xử lý nghiệp vụ
     // ------------------------------------------------------------------
 
-    // Tìm kiếm theo mã lịch hẹn
+    // Tìm kiếm theo mã lịch hẹn: lọc tất cả lịch hẹn có mã đúng bằng số đã nhập
     private void searchAppointments() {
         String keyword = txtSearch.getText().trim();
 
         // Để trống -> hiện lại tất cả lịch hẹn
         if (keyword.isEmpty()) {
             loadAppointments();
+            resetFields();
             return;
         }
 
-        try {
-            int appointmentID = Integer.parseInt(keyword);
+        // Chỉ cho nhập chữ số
+        if (!keyword.matches("\\d+")) {
+            JOptionPane.showMessageDialog(this,
+                    "Mã lịch hẹn chỉ gồm chữ số!");
+            return;
+        }
 
-            AppointmentDAO dao = new AppointmentDAO();
-            Appointment a = dao.findById(appointmentID);
+        // Khớp chính xác: nhập 3 chỉ ra mã 3 (bỏ số 0 đứng đầu nếu có)
+        String exactKeyword = keyword.replaceFirst("^0+(?!$)", "");
+
+        try {
+            List<Appointment> list = new AppointmentDAO().findAll();
 
             model.setRowCount(0);
 
-            if (a == null) {
-                JOptionPane.showMessageDialog(this,
-                        "Không tìm thấy lịch hẹn có mã " + appointmentID + "!");
-                return;
+            for (Appointment a : list) {
+                if (String.valueOf(a.getAppointmentID()).equals(exactKeyword)) {
+                    addAppointmentRow(a);
+                }
             }
 
-            model.addRow(new Object[]{
-                a.getAppointmentID(),
-                a.getCustomerID(),
-                a.getPetID(),
-                a.getDoctorID(),
-                a.getAppointmentDate(),
-                a.getAppointmentTime(),
-                a.getReason(),
-                a.getStatus(),
-                a.getNote()
-            });
+            resetFields();
 
-            clearFields();
-
-        } catch (NumberFormatException e) {
-            JOptionPane.showMessageDialog(this,
-                    "Mã lịch hẹn phải là số!");
+            if (model.getRowCount() == 0) {
+                JOptionPane.showMessageDialog(this,
+                        "Không tìm thấy lịch hẹn nào có mã \"" + keyword + "\"!");
+            }
 
         } catch (Exception e) {
             JOptionPane.showMessageDialog(this,
                     "Lỗi tìm kiếm: " + e.getMessage(),
                     "Lỗi", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    // Thêm một dòng lịch hẹn vào bảng
+    private void addAppointmentRow(Appointment a) {
+        model.addRow(new Object[]{
+            a.getAppointmentID(),
+            a.getCustomerID(),
+            a.getPetID(),
+            a.getDoctorID(),
+            a.getAppointmentDate(),
+            a.getAppointmentTime(),
+            a.getReason(),
+            a.getStatus(),
+            a.getNote()
+        });
     }
 
     // Hủy lịch hẹn
@@ -359,18 +372,7 @@ public class AppointmentManagementPanel extends JPanel {
 
             // Lấy danh sách lịch hẹn
             for (Appointment a : dao.findAll()) {
-
-                model.addRow(new Object[]{
-                    a.getAppointmentID(),
-                    a.getCustomerID(),
-                    a.getPetID(),
-                    a.getDoctorID(),
-                    a.getAppointmentDate(),
-                    a.getAppointmentTime(),
-                    a.getReason(),
-                    a.getStatus(),
-                    a.getNote()
-                });
+                addAppointmentRow(a);
             }
 
         } catch (Exception e) {
@@ -456,12 +458,10 @@ public class AppointmentManagementPanel extends JPanel {
         btnAdd = new JButton("Thêm");
         btnUpdate = new JButton("Cập nhật");
         btnCancel = new JButton("Hủy lịch");
-        btnClear = new JButton("Xóa form");
 
         pnlActions.add(btnAdd);
         pnlActions.add(btnUpdate);
         pnlActions.add(btnCancel);
-        pnlActions.add(btnClear);
 
         // Tìm kiếm theo mã lịch hẹn: nhãn + khung nhập + nút
         lblSearch = new JLabel("Tìm kiếm theo mã lịch hẹn:");
@@ -531,7 +531,6 @@ public class AppointmentManagementPanel extends JPanel {
         btnAdd.addActionListener(e -> addAppointment());
         btnUpdate.addActionListener(e -> updateAppointment());
         btnCancel.addActionListener(e -> cancelAppointment());
-        btnClear.addActionListener(e -> clearFields());
         btnSearch.addActionListener(e -> searchAppointments());
         txtSearch.addActionListener(e -> searchAppointments());
 
@@ -585,7 +584,6 @@ public class AppointmentManagementPanel extends JPanel {
         styleButton(btnAdd, new Color(39, 163, 98));
         styleButton(btnUpdate, new Color(238, 142, 36));
         styleButton(btnCancel, new Color(210, 70, 70));
-        styleButton(btnClear, new Color(110, 120, 140));
         styleField(txtSearch);
         styleButton(btnSearch, PRIMARY);
 
@@ -703,6 +701,7 @@ public class AppointmentManagementPanel extends JPanel {
         int selected = tblData.getSelectedRow();
 
         if (selected == -1) {
+            setSelectedMode(false);
             return;
         }
 
@@ -734,6 +733,12 @@ public class AppointmentManagementPanel extends JPanel {
     }
 
     private void clearFields() {
+        resetFields();
+        txtCustomerID.requestFocus();
+    }
+
+    /** Xóa trắng form (không chuyển con trỏ), dùng sau khi tìm kiếm. */
+    private void resetFields() {
         tblData.clearSelection();
         txtID.setText("");
         txtStatus.setText("");
@@ -745,7 +750,6 @@ public class AppointmentManagementPanel extends JPanel {
         txtReason.setText("");
         txtNote.setText("");
         setSelectedMode(false);
-        txtCustomerID.requestFocus();
     }
 
     private void message(String m) {
