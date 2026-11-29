@@ -69,15 +69,16 @@ public class ServiceManagementPanel extends JPanel {
     private JPanel pnlTop;
     private JPanel pnlFields;
     private JPanel pnlActions;
+    private JPanel pnlSearch;
     private JScrollPane scrollTable;
     private JLabel lblTitle;
 
-    private JLabel lblID, lblStatus, lblName, lblPrice, lblDuration, lblDescription;
+    private JLabel lblID, lblStatus, lblName, lblPrice, lblDuration, lblDescription, lblSearch;
 
     private JTextField txtID, txtName, txtPrice, txtDuration, txtDescription, txtSearch;
     private JComboBox<String> cboStatus;
 
-    private JButton btnAdd, btnUpdate, btnDelete, btnClear, btnSearch, btnShowAll;
+    private JButton btnAdd, btnUpdate, btnDelete, btnSearch, btnShowAll;
 
     private JTable tblData;
     private DefaultTableModel model;
@@ -121,7 +122,7 @@ public class ServiceManagementPanel extends JPanel {
         txtPrice = new JTextField();
         txtDuration = new JTextField();
         txtDescription = new JTextField();
-        txtSearch = new JTextField(16);
+        txtSearch = new JTextField(10);
         cboStatus = new JComboBox<>(new String[]{ACTIVE, INACTIVE});
 
         pnlFields.add(lblID);
@@ -141,25 +142,34 @@ public class ServiceManagementPanel extends JPanel {
 
         pnlTop.add(pnlFields, BorderLayout.CENTER);
 
-        // Hàng nút (nút chức năng + ô tìm kiếm cùng một hàng như CustomerPanel)
+        // Hàng nút (bên trái) + ô tìm kiếm theo mã dịch vụ (bên phải)
         pnlActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
 
         btnAdd = new JButton("Thêm");
         btnUpdate = new JButton("Cập nhật");
         btnDelete = new JButton("Ngừng dịch vụ");
-        btnClear = new JButton("Xóa form");
-        btnSearch = new JButton("Tìm kiếm");
-        btnShowAll = new JButton("Xem tất cả");
 
         pnlActions.add(btnAdd);
         pnlActions.add(btnUpdate);
         pnlActions.add(btnDelete);
-        pnlActions.add(btnClear);
-        pnlActions.add(txtSearch);
-        pnlActions.add(btnSearch);
-        pnlActions.add(btnShowAll);
 
-        pnlTop.add(pnlActions, BorderLayout.SOUTH);
+        // Tìm kiếm theo mã dịch vụ: nhãn + khung nhập + nút
+        lblSearch = new JLabel("Tìm kiếm theo mã dịch vụ:");
+        btnSearch = new JButton("Tìm kiếm");
+        btnShowAll = new JButton("Xem tất cả");
+
+        pnlSearch = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        pnlSearch.add(lblSearch);
+        pnlSearch.add(txtSearch);
+        pnlSearch.add(btnSearch);
+        pnlSearch.add(btnShowAll);
+
+        JPanel pnlBar = new JPanel(new BorderLayout());
+        pnlBar.setOpaque(false);
+        pnlBar.add(pnlActions, BorderLayout.WEST);
+        pnlBar.add(pnlSearch, BorderLayout.EAST);
+
+        pnlTop.add(pnlBar, BorderLayout.SOUTH);
 
         add(pnlTop, BorderLayout.NORTH);
 
@@ -210,16 +220,12 @@ public class ServiceManagementPanel extends JPanel {
         btnAdd.addActionListener(e -> addService());
         btnUpdate.addActionListener(e -> updateService());
         btnDelete.addActionListener(e -> deactivateService());
-        btnClear.addActionListener(e -> clearForm());
         btnSearch.addActionListener(e -> searchServices());
-        btnShowAll.addActionListener(e -> {
-            txtSearch.setText("");
-            loadServices();
-        });
+        btnShowAll.addActionListener(e -> clearForm());
         txtSearch.addActionListener(e -> searchServices());
 
         tblData.getSelectionModel().addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting() && tblData.getSelectedRow() >= 0) {
+            if (!e.getValueIsAdjusting()) {
                 selectRow();
             }
         });
@@ -233,6 +239,9 @@ public class ServiceManagementPanel extends JPanel {
         setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
         pnlTop.setOpaque(false);
         pnlActions.setOpaque(false);
+        pnlSearch.setOpaque(false);
+        lblSearch.setFont(new Font(FONT, Font.BOLD, 13));
+        lblSearch.setForeground(LABEL);
 
         // Tiêu đề
         lblTitle.setFont(new Font(FONT, Font.BOLD, 26));
@@ -265,7 +274,6 @@ public class ServiceManagementPanel extends JPanel {
         styleButton(btnAdd, new Color(39, 163, 98));
         styleButton(btnUpdate, new Color(238, 142, 36));
         styleButton(btnDelete, new Color(210, 70, 70));
-        styleButton(btnClear, new Color(110, 120, 140));
         styleButton(btnSearch, PRIMARY);
         styleButton(btnShowAll, new Color(26, 148, 168));
 
@@ -543,16 +551,39 @@ public class ServiceManagementPanel extends JPanel {
     // Tìm kiếm
     // ------------------------------------------------------------------
     private void searchServices() {
-        try {
-            model.setRowCount(0);
-            String keyword = txtSearch.getText().trim();
+        String keyword = txtSearch.getText().trim();
 
-            List<Service> services = keyword.isEmpty()
-                    ? serviceDAO.findAll()
-                    : serviceDAO.findByKeyword(keyword);
+        // Để trống -> hiện lại tất cả dịch vụ
+        if (keyword.isEmpty()) {
+            clearForm();
+            return;
+        }
+
+        // Chỉ cho nhập chữ số
+        if (!keyword.matches("\\d+")) {
+            showError("Mã dịch vụ chỉ gồm chữ số!");
+            return;
+        }
+
+        // Khớp chính xác: nhập 3 chỉ ra mã 3 (bỏ số 0 đứng đầu nếu có)
+        String exactKeyword = keyword.replaceFirst("^0+(?!$)", "");
+
+        try {
+            List<Service> services = serviceDAO.findAll();
+
+            model.setRowCount(0);
 
             for (Service s : services) {
-                addServiceRow(s);
+                if (String.valueOf(s.getServiceId()).equals(exactKeyword)) {
+                    addServiceRow(s);
+                }
+            }
+
+            resetFields();
+
+            if (model.getRowCount() == 0) {
+                JOptionPane.showMessageDialog(this,
+                        "Không tìm thấy dịch vụ nào có mã \"" + keyword + "\"!");
             }
         } catch (Exception e) {
             showError("Tìm kiếm thất bại: " + e.getMessage());
@@ -565,6 +596,7 @@ public class ServiceManagementPanel extends JPanel {
     private void selectRow() {
         int selected = tblData.getSelectedRow();
         if (selected < 0) {
+            setSelectedMode(false);
             return;
         }
         // Bảng có sorter nên phải đổi chỉ số dòng hiển thị sang chỉ số model
@@ -590,20 +622,28 @@ public class ServiceManagementPanel extends JPanel {
         return value == null ? "" : value.toString();
     }
 
+    /** Xóa trắng form, xóa ô tìm kiếm và tải lại toàn bộ dịch vụ. */
     private void clearForm() {
+        txtSearch.setText("");
+        resetFields();
+        loadServices();
+        txtName.requestFocus();
+    }
+
+    /** Xóa trắng các ô nhập (giữ nguyên ô tìm kiếm và bảng), dùng sau khi tìm kiếm. */
+    private void resetFields() {
         txtID.setText("");
         txtName.setText("");
         txtDescription.setText("");
         txtPrice.setText("");
         txtDuration.setText("");
-        txtSearch.setText("");
         cboStatus.setSelectedIndex(0);
 
         tblData.clearSelection();
         setSelectedMode(false);
-        loadServices();
-        txtName.requestFocus();
     }
+
+    /** Đang chọn một dịch vụ: chỉ cho cập nhật / ngừng, không cho thêm mới. */
     private void setSelectedMode(boolean selected) {
         btnAdd.setEnabled(!selected);
         btnUpdate.setEnabled(selected);
