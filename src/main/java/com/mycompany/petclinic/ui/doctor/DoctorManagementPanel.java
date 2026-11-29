@@ -29,16 +29,15 @@ public class DoctorManagementPanel extends JPanel {
     private static final Color SELECT = new Color(213, 228, 252);
     private static final Color DISABLED = new Color(208, 213, 223);
 
-    private JPanel pnlTop, pnlFields, pnlActions;
-    private JLabel lblTitle;
+    private JPanel pnlTop, pnlFields, pnlActions, pnlSearch;
+    private JLabel lblTitle, lblSearch;
 
     private JTextField txtID, txtName, txtPhone,
             txtEmail, txtSpecialization, txtLicense, txtSearch;
 
     private JComboBox<String> cboStatus;
 
-    private JButton btnAdd, btnUpdate, btnDelete,
-            btnClear, btnSearch;
+    private JButton btnAdd, btnUpdate, btnDelete, btnSearch;
 
     private JTable tblData;
     private DefaultTableModel model;
@@ -86,7 +85,7 @@ public class DoctorManagementPanel extends JPanel {
         addField("Số điện thoại (*)", txtPhone);
         addField("Email", txtEmail);
         addField("Chuyên môn (*)", txtSpecialization);
-        addField("Số giấy phép (*)", txtLicense);
+        addField("Số giấy phép", txtLicense);
         addField("Trạng thái", cboStatus);
 
         pnlTop.add(pnlFields, BorderLayout.CENTER);
@@ -97,19 +96,29 @@ public class DoctorManagementPanel extends JPanel {
         btnAdd = new JButton("Thêm");
         btnUpdate = new JButton("Cập nhật");
         btnDelete = new JButton("Xóa");
-        btnClear = new JButton("Xóa form");
 
-        txtSearch = new JTextField(18);
+        txtSearch = new JTextField(10);
         btnSearch = new JButton("Tìm kiếm");
 
         pnlActions.add(btnAdd);
         pnlActions.add(btnUpdate);
         pnlActions.add(btnDelete);
-        pnlActions.add(btnClear);
-        pnlActions.add(txtSearch);
-        pnlActions.add(btnSearch);
 
-        pnlTop.add(pnlActions, BorderLayout.SOUTH);
+        // Tìm kiếm theo mã bác sĩ: nhãn + khung nhập + nút
+        lblSearch = new JLabel("Tìm kiếm theo mã bác sĩ:");
+
+        pnlSearch = new JPanel(
+                new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        pnlSearch.add(lblSearch);
+        pnlSearch.add(txtSearch);
+        pnlSearch.add(btnSearch);
+
+        JPanel pnlBar = new JPanel(new BorderLayout());
+        pnlBar.setOpaque(false);
+        pnlBar.add(pnlActions, BorderLayout.WEST);
+        pnlBar.add(pnlSearch, BorderLayout.EAST);
+
+        pnlTop.add(pnlBar, BorderLayout.SOUTH);
 
         add(pnlTop, BorderLayout.NORTH);
 
@@ -163,7 +172,6 @@ public class DoctorManagementPanel extends JPanel {
         btnAdd.addActionListener(e -> addDoctor());
         btnUpdate.addActionListener(e -> updateDoctor());
         btnDelete.addActionListener(e -> deleteDoctor());
-        btnClear.addActionListener(e -> clearFields());
 
         btnSearch.addActionListener(e -> searchDoctors());
         txtSearch.addActionListener(e -> searchDoctors());
@@ -194,16 +202,6 @@ public class DoctorManagementPanel extends JPanel {
         }
     }
 
-    private String statusToText(String status) {
-        if ("OnLeave".equals(status)) {
-            return "Nghỉ phép";
-        }
-        if ("Inactive".equals(status)) {
-            return "Nghỉ việc";
-        }
-        return "Đang làm việc";
-    }
-
     private void addDoctorRow(Doctor d) {
         model.addRow(new Object[]{
             d.getDoctorID(),
@@ -212,7 +210,7 @@ public class DoctorManagementPanel extends JPanel {
             d.getEmail(),
             d.getSpecialization(),
             d.getLicenseNumber(),
-            statusToText(d.getStatus())
+            d.getStatus()
         });
     }
 
@@ -303,29 +301,43 @@ public class DoctorManagementPanel extends JPanel {
 
     // ================== TÌM KIẾM ==================
 
+    // Tìm theo mã bác sĩ: lọc tất cả bác sĩ có mã đúng bằng số đã nhập
     private void searchDoctors() {
+        String keyword = txtSearch.getText().trim();
+
+        // Để trống -> hiện lại tất cả bác sĩ
+        if (keyword.isEmpty()) {
+            loadDoctors();
+            resetFields();
+            return;
+        }
+
+        // Chỉ cho nhập chữ số
+        if (!keyword.matches("\\d+")) {
+            message("Mã bác sĩ chỉ gồm chữ số!");
+            return;
+        }
+
+        // Khớp chính xác: nhập 3 chỉ ra mã 3 (bỏ số 0 đứng đầu nếu có)
+        String exactKeyword = keyword.replaceFirst("^0+(?!$)", "");
+
         try {
-            String keyword = txtSearch.getText().trim();
-
-            if (keyword.isEmpty()) {
-                loadDoctors();
-                return;
-            }
-
-            List<Doctor> list =
-                    new DoctorDAO().findByKeyword(keyword);
+            List<Doctor> list = new DoctorDAO().findAll();
 
             model.setRowCount(0);
 
             for (Doctor d : list) {
-                addDoctorRow(d);
+                if (String.valueOf(d.getDoctorID()).equals(exactKeyword)) {
+                    addDoctorRow(d);
+                }
             }
+
+            resetFields();
 
             if (model.getRowCount() == 0) {
-                message("Không tìm thấy bác sĩ phù hợp!");
+                message("Không tìm thấy bác sĩ nào có mã \""
+                        + keyword + "\"!");
             }
-
-            clearFields();
 
         } catch (Exception e) {
             showError("Lỗi tìm kiếm: " + e.getMessage());
@@ -333,6 +345,7 @@ public class DoctorManagementPanel extends JPanel {
     }
 
     // ================== LẤY DỮ LIỆU FORM ==================
+
     private Doctor getDoctorFromForm() {
         String name = txtName.getText().trim();
         String phone = txtPhone.getText().trim();
@@ -340,37 +353,12 @@ public class DoctorManagementPanel extends JPanel {
         String specialization =
                 txtSpecialization.getText().trim();
         String license = txtLicense.getText().trim();
+        String status = cboStatus.getSelectedItem().toString();
 
         if (name.isEmpty() || phone.isEmpty()
-                || specialization.isEmpty() || license.isEmpty()) {
+                || specialization.isEmpty()) {
             throw new IllegalArgumentException(
-                    "Vui lòng nhập đầy đủ họ tên, số điện thoại, chuyên môn và số giấy phép!");
-        }
-
-        // Kiểm tra số điện thoại đúng 10 chữ số và bắt đầu bằng 0 (khớp với CK_DOCTORS_phone)
-        if (!phone.matches("^0\\d{9}$")) {
-            throw new IllegalArgumentException(
-                    "Số điện thoại không hợp lệ! Vui lòng nhập đúng 10 chữ số và bắt đầu bằng số 0.");
-        }
-
-        // Kiểm tra định dạng email nếu có nhập (khớp với CK_DOCTORS_email)
-        if (!email.isEmpty() && !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
-            throw new IllegalArgumentException(
-                    "Email không đúng định dạng (ví dụ: bacsi@petclinic.vn)!");
-        }
-
-        String statusText = cboStatus.getSelectedItem().toString();
-        String status;
-        switch (statusText) {
-            case "Nghỉ phép":
-                status = "OnLeave";
-                break;
-            case "Nghỉ việc":
-                status = "Inactive";
-                break;
-            default:
-                status = "Active";
-                break;
+                    "Vui lòng nhập đầy đủ họ tên, số điện thoại và chuyên môn!");
         }
 
         return new Doctor(
@@ -384,6 +372,7 @@ public class DoctorManagementPanel extends JPanel {
         int selected = tblData.getSelectedRow();
 
         if (selected == -1) {
+            setSelectedMode(false);
             return;
         }
 
@@ -412,6 +401,12 @@ public class DoctorManagementPanel extends JPanel {
     }
 
     private void clearFields() {
+        resetFields();
+        txtName.requestFocus();
+    }
+
+    /** Xóa trắng form (không chuyển con trỏ), dùng sau khi tìm kiếm. */
+    private void resetFields() {
         tblData.clearSelection();
 
         txtID.setText("");
@@ -424,7 +419,6 @@ public class DoctorManagementPanel extends JPanel {
         cboStatus.setSelectedIndex(0);
 
         setSelectedMode(false);
-        txtName.requestFocus();
     }
 
     // ================== LÀM ĐẸP GIAO DIỆN ==================
@@ -435,6 +429,9 @@ public class DoctorManagementPanel extends JPanel {
 
         pnlTop.setOpaque(false);
         pnlActions.setOpaque(false);
+        pnlSearch.setOpaque(false);
+        lblSearch.setFont(new Font(FONT, Font.BOLD, 13));
+        lblSearch.setForeground(LABEL);
 
         lblTitle.setFont(new Font(FONT, Font.BOLD, 26));
         lblTitle.setForeground(PRIMARY_DARK);
@@ -471,7 +468,6 @@ public class DoctorManagementPanel extends JPanel {
         styleButton(btnAdd, new Color(39, 163, 98));
         styleButton(btnUpdate, new Color(238, 142, 36));
         styleButton(btnDelete, new Color(210, 70, 70));
-        styleButton(btnClear, new Color(110, 120, 140));
         styleButton(btnSearch, PRIMARY);
         styleField(txtSearch);
 
